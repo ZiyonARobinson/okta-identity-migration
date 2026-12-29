@@ -24,6 +24,9 @@
 param(
     [Parameter(Mandatory)][string]$TenantDomain,
     [Parameter(Mandatory)][string]$TenantId,
+    # Sign in with a code at microsoft.com/devicelogin instead of the Windows pop-up (WAM).
+    # Use this if the pop-up shows 'server_error', which happens with personal Outlook accounts.
+    [switch]$UseDeviceCode,
     [string]$SampleDir = (Join-Path $PSScriptRoot '..\..\sample-data')
 )
 
@@ -35,7 +38,9 @@ $fake = 'bluebonnetlogistics.example'
 function Convert-Upn([string]$upn) { if ($upn) { $upn -replace [regex]::Escape($fake), $TenantDomain } }
 
 Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
-Connect-MgGraph -TenantId $TenantId -Scopes 'User.ReadWrite.All', 'Group.ReadWrite.All' -NoWelcome
+$connect = @{ TenantId = $TenantId; Scopes = @('User.ReadWrite.All', 'Group.ReadWrite.All'); NoWelcome = $true }
+if ($UseDeviceCode) { $connect.UseDeviceCode = $true }
+Connect-MgGraph @connect
 $ctx = Get-MgContext
 if (-not $ctx -or $ctx.TenantId -ne $TenantId) {
     throw "Signed in to tenant '$($ctx.TenantId)', not your lab tenant '$TenantId'. Sign in with your lab admin account."

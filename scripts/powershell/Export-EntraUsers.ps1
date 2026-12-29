@@ -18,13 +18,18 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$TenantId,
+    # Sign in with a code at microsoft.com/devicelogin instead of the Windows pop-up (WAM).
+    # Use this if the pop-up shows 'server_error', which happens with personal Outlook accounts.
+    [switch]$UseDeviceCode,
     [string]$OutDir = (Join-Path $PSScriptRoot '..\..\out')
 )
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
-Connect-MgGraph -TenantId $TenantId -Scopes 'User.Read.All', 'Group.Read.All', 'GroupMember.Read.All' -NoWelcome
+$connect = @{ TenantId = $TenantId; Scopes = @('User.Read.All', 'Group.Read.All', 'GroupMember.Read.All'); NoWelcome = $true }
+if ($UseDeviceCode) { $connect.UseDeviceCode = $true }
+Connect-MgGraph @connect
 
 $props = 'id', 'userPrincipalName', 'mail', 'givenName', 'surname', 'displayName', 'jobTitle',
          'department', 'employeeId', 'mobilePhone', 'officeLocation', 'accountEnabled', 'userType'
