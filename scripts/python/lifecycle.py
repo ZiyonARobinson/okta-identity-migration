@@ -28,7 +28,7 @@ import getpass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from common import CONFIG_DIR, DEFAULT_OUT, OktaClient, load_dotenv, load_json, log, read_csv, setup_logging
+from common import CONFIG_DIR, DEFAULT_OUT, OktaClient, add_common_args, init, load_json, log, read_csv
 
 AUDIT = DEFAULT_OUT / "lifecycle_audit.csv"
 
@@ -129,7 +129,7 @@ def cmd_leaver(args, okta: OktaClient | None) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plan-dir", default=str(DEFAULT_OUT))
-    parser.add_argument("-v", "--verbose", action="store_true")
+    add_common_args(parser)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     c = sub.add_parser("cutover")
@@ -158,8 +158,7 @@ def main() -> None:
     lv.add_argument("--apply", action="store_true")
 
     args = parser.parse_args()
-    setup_logging(args.verbose)
-    load_dotenv()
+    init(args)
     okta = OktaClient.from_env() if args.apply else None
     {"cutover": cmd_cutover, "joiner": cmd_joiner, "mover": cmd_mover, "leaver": cmd_leaver}[args.cmd](args, okta)
 

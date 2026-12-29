@@ -3,6 +3,8 @@
 Uses Microsoft Graph with an app registration (client credentials flow).
 App permissions needed (application, admin consented, read only):
     User.Read.All, Group.Read.All, GroupMember.Read.All
+Optional, for the stale account check (--with-signin):
+    AuditLog.Read.All, and the tenant needs Entra ID P1 or P2 (a trial works)
 
 Usage:
     python scripts/python/export_entra.py            # live export from your tenant
@@ -19,13 +21,13 @@ import shutil
 from pathlib import Path
 
 from common import (
+    add_common_args,
+    init,
     DEFAULT_OUT,
     SAMPLE_DIR,
     http_json,
-    load_dotenv,
     log,
     require_env,
-    setup_logging,
     write_csv,
 )
 
@@ -46,6 +48,7 @@ USER_FIELDS = [
     "accountEnabled",
     "userType",
     "managerUpn",
+    "lastSignInDateTime",
 ]
 GROUP_FIELDS = ["id", "displayName", "description", "securityEnabled", "mailEnabled"]
 MEMBER_FIELDS = ["groupDisplayName", "userPrincipalName"]
@@ -74,11 +77,13 @@ def graph_pages(url: str, token: str):
         url = data.get("@odata.nextLink")
 
 
-def export_live(out_dir) -> None:
+def export_live(out_dir, with_signin: bool) -> None:
     env = require_env("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID", "ENTRA_CLIENT_SECRET")
     token = get_token(env["ENTRA_TENANT_ID"], env["ENTRA_CLIENT_ID"], env["ENTRA_CLIENT_SECRET"])
 
-    select = ",".join(f for f in USER_FIELDS if f != "managerUpn")
+    select = ",".join(f for f in USER_FIELDS if f not in ("managerUpn", "lastSignInDateTime"))
+    if with_signin:
+        select += ",signInActivity"
     users_url = (
         f"{GRAPH}/users?$select={select}"
         "&$expand=manager($select=userPrincipalName)&$top=100"
@@ -86,6 +91,7 @@ def export_live(out_dir) -> None:
     users = []
     for u in graph_pages(users_url, token):
         u["managerUpn"] = (u.get("manager") or {}).get("userPrincipalName", "")
+        u["lastSignInDateTime"] = (u.get("signInActivity") or {}).get("lastSignInDateTime") or ""
         users.append(u)
 
     groups_url = f"{GRAPH}/groups?$select={','.join(GROUP_FIELDS)}&$top=100"
@@ -113,17 +119,17 @@ def export_sample(out_dir) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sample", action="store_true", help="use the fake sample data, no tenant needed")
+    parser.add_argument("--with-signin", action="store_true", help="include last sign-in (needs Entra P1 + AuditLog.Read.All)")
     parser.add_argument("--out", default=str(DEFAULT_OUT))
-    parser.add_argument("-v", "--verbose", action="store_true")
+    add_common_args(parser)
     args = parser.parse_args()
 
-    setup_logging(args.verbose)
-    load_dotenv()
+    init(args)
     out_dir = Path(args.out)
     if args.sample:
         export_sample(out_dir)
     else:
-        export_live(out_dir)
+        export_live(out_dir, args.with_signin)
 
 
 if __name__ == "__main__":

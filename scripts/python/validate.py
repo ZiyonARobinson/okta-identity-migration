@@ -21,7 +21,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from common import DEFAULT_OUT, OktaClient, load_dotenv, log, read_csv, setup_logging, write_csv
+from common import DEFAULT_OUT, OktaClient, add_common_args, init, log, read_csv, write_csv
 
 CHECK_ATTRS = ["firstName", "lastName", "email", "department", "title"]
 FIELDS = ["login", "check", "status", "expected", "actual"]
@@ -71,10 +71,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plan-dir", default=str(DEFAULT_OUT))
     parser.add_argument("--offline", action="store_true", help="only reconcile counts from the CSVs")
-    parser.add_argument("-v", "--verbose", action="store_true")
+    add_common_args(parser)
     args = parser.parse_args()
-    setup_logging(args.verbose)
-    load_dotenv()
+    init(args)
 
     plan_dir = Path(args.plan_dir)
     counts = reconcile(plan_dir)

@@ -1,6 +1,7 @@
 # Migration runbook
 
 ## Phase 0: Prep
+- [ ] One env file per client tenant (`.env.clientA`), passed to every script with `--env-file`
 - [ ] Okta org ready, API token created by a dedicated admin account (not a personal one)
 - [ ] Entra app registration with read-only Graph permissions, admin consent granted
 - [ ] `.env` filled in locally, confirmed git-ignored
@@ -12,6 +13,8 @@
 3. Review `out/excluded.csv` and `out/skipped_groups.csv` with the business owner.
    Fix data in Entra (for example a missing last name), then re-run steps 1 and 2.
 4. `python scripts/python/validate.py --offline` must show `"balanced": true`.
+5. `python scripts/python/report.py --client "Client name"` and send `out/migration_report.md` to the business owner.
+   Stale accounts (no sign-in for 90+ days) need their manager's answer: keep, or offboard.
 
 ## Phase 2: Pilot (IT department only)
 1. Copy only IT users into a pilot plan or test against a few rows first.
@@ -36,7 +39,7 @@
 ## Rollback
 | When | How |
 |---|---|
-| Before cutover | Users are `STAGED`. Deactivate and delete them in Okta, delete `OKTA-*` groups. Entra was never changed. |
+| Before cutover | `python scripts/python/rollback.py` (dry run), then `--apply`. Deletes only the users and groups the import created, and only users still `STAGED`. Entra was never changed. |
 | After cutover | Entra accounts are still enabled, so users can fall back to Microsoft sign-in while issues are fixed. Suspend affected Okta users with `lifecycle.py leaver` (without `--deactivate`). |
 
 ## Success criteria

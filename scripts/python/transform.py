@@ -19,9 +19,10 @@ import argparse
 import json
 import re
 from collections import Counter
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from common import CONFIG_DIR, DEFAULT_OUT, load_json, log, read_csv, setup_logging, write_csv
+from common import CONFIG_DIR, DEFAULT_OUT, add_common_args, init, load_json, log, read_csv, write_csv
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -47,6 +48,28 @@ def exclusion_reason(user: dict, rules: dict) -> str | None:
     return None
 
 
+def parse_ts(value: str) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def stale_cutoff(users: list[dict], rules: dict, as_of: str | None) -> datetime | None:
+    """Inactivity is measured from --as-of, or from the newest sign-in in the export.
+
+    Using the export's own newest sign-in keeps results the same no matter when
+    an old export is re-run.
+    """
+    days = (rules.get("stale_accounts") or {}).get("days")
+    if not days:
+        return None
+    ref = parse_ts(as_of) if as_of else max(filter(None, (parse_ts(u.get("lastSignInDateTime", "")) for u in users)), default=None)
+    return ref - timedelta(days=int(days)) if ref else None
+
+
 def map_user(user: dict, attr_map: dict, rules: dict) -> dict:
     profile = {}
     for okta_attr, entra_attr in attr_map.items():
@@ -70,7 +93,7 @@ def okta_group_name(name: str, rules: dict) -> str:
     return name
 
 
-def transform(export_dir: Path, out_dir: Path, attr_map: dict, rules: dict) -> dict:
+def transform(export_dir: Path, out_dir: Path, attr_map: dict, rules: dict, as_of: str | None = None) -> dict:
     users = read_csv(export_dir / "entra_users.csv")
     groups = read_csv(export_dir / "entra_groups.csv")
     members = read_csv(export_dir / "entra_group_members.csv")
@@ -79,12 +102,18 @@ def transform(export_dir: Path, out_dir: Path, attr_map: dict, rules: dict) -> d
     seen_login, seen_email = {}, {}
     upn_to_login = {}
     required = rules.get("required_attributes", [])
+    cutoff = stale_cutoff(users, rules, as_of)
+    stale_days = (rules.get("stale_accounts") or {}).get("days")
 
     for u in users:
         upn = u.get("userPrincipalName", "")
         reason = exclusion_reason(u, rules)
         if reason:
             excluded.append({"userPrincipalName": upn, "reason": reason})
+            continue
+        last = parse_ts(u.get("lastSignInDateTime", ""))
+        if cutoff and last and last < cutoff:
+            excluded.append({"userPrincipalName": upn, "reason": f"stale: no sign-in for {stale_days}+ days, last {last.date()} (hold until the manager confirms)"})
             continue
         profile = map_user(u, attr_map, rules)
         missing = [a for a in required if not profile.get(a)]
@@ -146,7 +175,7 @@ def transform(export_dir: Path, out_dir: Path, attr_map: dict, rules: dict) -> d
         "source_users": len(users),
         "users_to_migrate": len(planned),
         "users_excluded": len(excluded),
-        "exclusion_reasons": dict(Counter(e["reason"].split(" (")[0].split(" with ")[0] for e in excluded)),
+        "exclusion_reasons": dict(Counter(e["reason"].split(" (")[0].split(" with ")[0].split(":")[0] for e in excluded)),
         "source_groups": len(groups),
         "groups_to_migrate": len(planned_groups),
         "groups_skipped": len(skipped_groups),
@@ -160,13 +189,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--export-dir", default=str(DEFAULT_OUT), help="folder with the entra_*.csv files")
     parser.add_argument("--out", default=str(DEFAULT_OUT))
-    parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--as-of", help="date to measure inactivity from, e.g. 2026-12-29 (default: newest sign-in in the export)")
+    add_common_args(parser)
     args = parser.parse_args()
-    setup_logging(args.verbose)
+    init(args)
 
     attr_map = load_json(CONFIG_DIR / "attribute_map.json")
     rules = load_json(CONFIG_DIR / "migration_rules.json")
-    summary = transform(Path(args.export_dir), Path(args.out), attr_map, rules)
+    summary = transform(Path(args.export_dir), Path(args.out), attr_map, rules, args.as_of)
     log.info("Plan ready: %s", json.dumps(summary))
     log.info("Review out/excluded.csv before importing.")
 

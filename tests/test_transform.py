@@ -10,6 +10,8 @@ sys.path.insert(0, str(ROOT / "scripts" / "python"))
 
 from common import CONFIG_DIR, SAMPLE_DIR, load_json, read_csv  # noqa: E402
 from transform import exclusion_reason, okta_group_name, transform  # noqa: E402
+from rollback import plan as rollback_plan  # noqa: E402
+from report import build as build_report  # noqa: E402
 
 
 class TransformTests(unittest.TestCase):
@@ -47,6 +49,33 @@ class TransformTests(unittest.TestCase):
 
     def test_group_rename(self):
         self.assertEqual(okta_group_name("SG-Finance", self.rules), "OKTA-Finance")
+
+    def test_stale_accounts_held(self):
+        self.assertIn("stale", self.excluded["victor.osei@bluebonnetlogistics.example"])
+        self.assertIn("stale", self.excluded["fatima.haddad@bluebonnetlogistics.example"])
+
+    def test_stale_check_can_be_turned_off(self):
+        rules = {**self.rules, "stale_accounts": {"days": 0}}
+        out = Path(tempfile.mkdtemp())
+        summary = transform(SAMPLE_DIR, out, load_json(CONFIG_DIR / "attribute_map.json"), rules)
+        self.assertEqual(summary["users_to_migrate"], self.summary["users_to_migrate"] + 2)
+
+    def test_report_accounts_for_everyone(self):
+        text = build_report(self.tmp, "Test Co")
+        self.assertIn("Every account is accounted for: **yes**", text)
+        for upn in self.excluded:
+            self.assertIn(upn, text)
+
+    def test_rollback_only_touches_what_import_created(self):
+        log = [
+            {"object": "user", "name": "a@x.example", "action": "create", "result": "ok", "id": "u1"},
+            {"object": "user", "name": "b@x.example", "action": "update", "result": "ok", "id": "u2"},
+            {"object": "group", "name": "OKTA-IT", "action": "create", "result": "ok", "id": "g1"},
+            {"object": "group", "name": "OKTA-HR", "action": "match", "result": "exists", "id": "g2"},
+        ]
+        users, groups = rollback_plan(log)
+        self.assertEqual([u["id"] for u in users], ["u1"])
+        self.assertEqual([g["id"] for g in groups], ["g1"])
 
     def test_exclusion_rule_guest_by_upn(self):
         self.assertIsNotNone(exclusion_reason({"userPrincipalName": "x#EXT#@t.example", "userType": "Member", "accountEnabled": "true"}, self.rules))

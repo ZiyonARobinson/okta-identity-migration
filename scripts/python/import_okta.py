@@ -22,19 +22,19 @@ import argparse
 from pathlib import Path
 
 from common import (
+    add_common_args,
+    init,
     CONFIG_DIR,
     DEFAULT_OUT,
     ApiError,
     OktaClient,
-    load_dotenv,
     load_json,
     log,
     read_csv,
-    setup_logging,
     write_csv,
 )
 
-LOG_FIELDS = ["object", "name", "action", "result", "detail"]
+LOG_FIELDS = ["object", "name", "action", "result", "id", "detail"]
 
 
 def run(plan_dir: Path, apply: bool, activate: bool) -> list[dict]:
@@ -60,11 +60,11 @@ def run(plan_dir: Path, apply: bool, activate: bool) -> list[dict]:
             existing = okta.find_group(g["name"])
             if existing:
                 group_ids[g["name"]] = existing["id"]
-                results.append({"object": "group", "name": g["name"], "action": "match", "result": "exists"})
+                results.append({"object": "group", "name": g["name"], "action": "match", "result": "exists", "id": existing["id"]})
             else:
                 created = okta.create_group(g["name"], g["description"])
                 group_ids[g["name"]] = created["id"]
-                results.append({"object": "group", "name": g["name"], "action": "create", "result": "ok"})
+                results.append({"object": "group", "name": g["name"], "action": "create", "result": "ok", "id": created["id"]})
         except ApiError as err:
             results.append({"object": "group", "name": g["name"], "action": "create", "result": "error", "detail": str(err)})
 
@@ -76,11 +76,11 @@ def run(plan_dir: Path, apply: bool, activate: bool) -> list[dict]:
             if existing:
                 user_ids[u["login"].lower()] = existing["id"]
                 okta.update_user(existing["id"], profile)
-                results.append({"object": "user", "name": u["login"], "action": "update", "result": "ok", "detail": existing.get("status", "")})
+                results.append({"object": "user", "name": u["login"], "action": "update", "result": "ok", "id": existing["id"], "detail": existing.get("status", "")})
             else:
                 created = okta.create_user(profile, [], activate)
                 user_ids[u["login"].lower()] = created["id"]
-                results.append({"object": "user", "name": u["login"], "action": "create", "result": "ok", "detail": created.get("status", "")})
+                results.append({"object": "user", "name": u["login"], "action": "create", "result": "ok", "id": created["id"], "detail": created.get("status", "")})
         except ApiError as err:
             results.append({"object": "user", "name": u["login"], "action": "create", "result": "error", "detail": str(err)})
 
@@ -103,18 +103,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plan-dir", default=str(DEFAULT_OUT))
     parser.add_argument("--apply", action="store_true", help="actually write to Okta")
-    parser.add_argument("-v", "--verbose", action="store_true")
+    add_common_args(parser)
     args = parser.parse_args()
-    setup_logging(args.verbose)
-    load_dotenv()
+    init(args)
 
     rules = load_json(CONFIG_DIR / "migration_rules.json")
     results = run(Path(args.plan_dir), args.apply, bool(rules.get("activate_on_import")))
-    write_csv(Path(args.plan_dir) / "import_log.csv", results, LOG_FIELDS)
+    # A dry run never overwrites the log of a real import, because rollback reads it
+    log_name = "import_log.csv" if args.apply else "import_dryrun_log.csv"
+    write_csv(Path(args.plan_dir) / log_name, results, LOG_FIELDS)
 
     errors = [r for r in results if r["result"] == "error"]
     mode = "APPLIED" if args.apply else "DRY RUN (nothing changed, add --apply to run)"
-    log.info("%s: %d actions, %d errors. See out/import_log.csv", mode, len(results), len(errors))
+    log.info("%s: %d actions, %d errors. See out/%s", mode, len(results), len(errors), log_name)
     if errors:
         raise SystemExit(1)
 

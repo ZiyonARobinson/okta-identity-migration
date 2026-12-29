@@ -7,13 +7,28 @@
   "exclude": {
     "disabled_accounts": true,
     "guest_accounts": true,
-    "upn_prefixes": ["breakglass", "svc-", "admin-"]
+    "upn_prefixes": [
+      "breakglass",
+      "svc-",
+      "admin-"
+    ]
+  },
+  "stale_accounts": {
+    "_comment": "Hold accounts with no sign-in for this many days. Needs lastSignInDateTime in the export. Set days to 0 to turn off.",
+    "days": 90
   },
   "email_fallback_to_upn": true,
-  "required_attributes": ["login", "email", "firstName", "lastName"],
+  "required_attributes": [
+    "login",
+    "email",
+    "firstName",
+    "lastName"
+  ],
   "groups": {
     "security_groups_only": true,
-    "skip": ["SG-Entra-Global-Admins"],
+    "skip": [
+      "SG-Entra-Global-Admins"
+    ],
     "rename_prefix_from": "SG-",
     "rename_prefix_to": "OKTA-"
   },

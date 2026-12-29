@@ -49,6 +49,30 @@ def load_dotenv(path: Path | None = None) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
+def add_common_args(parser) -> None:
+    """Flags every script shares."""
+    parser.add_argument(
+        "--env-file",
+        help="env file to load (default .env). Use one per client tenant, e.g. .env.clientA",
+    )
+    parser.add_argument("-v", "--verbose", action="store_true")
+
+
+def init(args) -> None:
+    """Set up logging and load the chosen env file."""
+    setup_logging(getattr(args, "verbose", False))
+    env_file = getattr(args, "env_file", None)
+    if env_file:
+        path = Path(env_file)
+        if not path.is_absolute():
+            path = REPO_ROOT / path
+        if not path.exists():
+            raise SystemExit(f"env file not found: {path}")
+        load_dotenv(path)
+    else:
+        load_dotenv()
+
+
 def require_env(*names: str) -> dict[str, str]:
     """Return the named environment variables or exit with a clear message."""
     missing = [n for n in names if not os.environ.get(n)]
@@ -210,3 +234,24 @@ class OktaClient:
 
     def remove_from_group(self, group_id: str, user_id: str) -> None:
         self._call("DELETE", f"/groups/{group_id}/users/{user_id}")
+
+    # Rollback
+    def get_user_by_id(self, user_id: str) -> dict | None:
+        try:
+            return self._call("GET", f"/users/{user_id}")
+        except ApiError as err:
+            if err.status == 404:
+                return None
+            raise
+
+    def delete_user(self, user_id: str) -> None:
+        # Okta needs a user DEPROVISIONED before delete: first DELETE deactivates, second deletes
+        user = self.get_user_by_id(user_id)
+        if not user:
+            return
+        if user.get("status") != "DEPROVISIONED":
+            self._call("DELETE", f"/users/{user_id}?sendEmail=false")
+        self._call("DELETE", f"/users/{user_id}?sendEmail=false")
+
+    def delete_group(self, group_id: str) -> None:
+        self._call("DELETE", f"/groups/{group_id}")

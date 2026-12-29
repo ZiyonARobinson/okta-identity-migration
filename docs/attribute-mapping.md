@@ -22,6 +22,7 @@ Defined in `config/attribute_map.json`. Change the JSON, not the code.
 | `officeLocation` | No matching Okta base attribute. Would need a custom profile attribute. |
 | `id` (object ID) | Okta issues its own IDs. Kept in the export for traceability. |
 | Passwords | Never exported. Users set a new password and enroll MFA at activation. |
+| `signInActivity.lastSignInDateTime` | Not copied to Okta. Used only by the stale account check (needs Entra ID P1/P2 and `AuditLog.Read.All`). |
 
 ## Validation rules (transform step)
 

@@ -16,3 +16,5 @@ jobs:
           python scripts/python/transform.py
           python scripts/python/import_okta.py
           python scripts/python/validate.py --offline
+          python scripts/python/rollback.py
+          python scripts/python/report.py
