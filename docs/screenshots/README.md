@@ -4,7 +4,8 @@ Evidence from the live lab run. Blur the Okta org URL, tenant ID and any token b
 
 | File | Shows |
 |---|---|
-| `01-entra-users.png` | Fake users in the Entra ID tenant |
+| `01-entra-users.png` | Fake users seeded into the Entra ID lab tenant (32 users) |
+| `01b-entra-groups.png` | Security groups in the Entra ID lab tenant (13 groups) |
 | `02-entra-app-permissions.png` | App registration with read-only Graph permissions, admin consent granted |
 | `03-transform-output.png` | Terminal output of `transform.py` with the summary |
 | `04-excluded-csv.png` | `excluded.csv` opened, showing the 6 accounts held back |
