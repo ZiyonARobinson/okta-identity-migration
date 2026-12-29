@@ -82,7 +82,22 @@ def map_user(user: dict, attr_map: dict, rules: dict) -> dict:
     profile["email"] = rewrite_domain(profile.get("email", ""), rules)
     if profile.get("manager"):
         profile["manager"] = rewrite_domain(profile["manager"], rules)
+    profile["email"] = lab_email(profile["email"], rules.get("lab_email_mailbox", ""))
     return profile
+
+
+def lab_email(email: str, mailbox: str) -> str:
+    """Free Okta orgs only accept emails on the org creator's domain.
+
+    With a lab mailbox set (for example you@gmail.com), each user gets a
+    plus-address on it: dana.whitfield@corp.com -> you+dana.whitfield@gmail.com.
+    The login stays the real UPN. Leave the mailbox empty for a paid org.
+    """
+    if not mailbox or "@" not in mailbox or "@" not in email:
+        return email
+    box, domain = mailbox.strip().split("@", 1)
+    tag = re.sub(r"[^A-Za-z0-9._-]", "-", email.split("@", 1)[0])
+    return f"{box}+{tag}@{domain}"
 
 
 def okta_group_name(name: str, rules: dict) -> str:
@@ -190,12 +205,15 @@ def main() -> None:
     parser.add_argument("--export-dir", default=str(DEFAULT_OUT), help="folder with the entra_*.csv files")
     parser.add_argument("--out", default=str(DEFAULT_OUT))
     parser.add_argument("--as-of", help="date to measure inactivity from, e.g. 2026-12-29 (default: newest sign-in in the export)")
+    parser.add_argument("--lab-mailbox", help="free Okta org only: give every user a plus-address on this mailbox, e.g. you@gmail.com")
     add_common_args(parser)
     args = parser.parse_args()
     init(args)
 
     attr_map = load_json(CONFIG_DIR / "attribute_map.json")
     rules = load_json(CONFIG_DIR / "migration_rules.json")
+    if args.lab_mailbox:
+        rules["lab_email_mailbox"] = args.lab_mailbox
     summary = transform(Path(args.export_dir), Path(args.out), attr_map, rules, args.as_of)
     log.info("Plan ready: %s", json.dumps(summary))
     log.info("Review out/excluded.csv before importing.")

@@ -18,6 +18,8 @@
     "days": 90
   },
   "email_fallback_to_upn": true,
+  "lab_email_mailbox": "",
+  "_lab_email_comment": "Free Okta orgs only accept emails on the org creator's domain. Set your own address here (or pass --lab-mailbox) and each user gets you+name@yourdomain. Leave empty for a paid org.",
   "required_attributes": [
     "login",
     "email",

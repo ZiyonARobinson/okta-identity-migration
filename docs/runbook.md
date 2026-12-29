@@ -9,7 +9,7 @@
 
 ## Phase 1: Discover and plan
 1. `python scripts/python/export_entra.py`
-2. `python scripts/python/transform.py`
+2. `python scripts/python/transform.py` (on a free Okta org add `--lab-mailbox you@yourdomain.com`, see the README)
 3. Review `out/excluded.csv` and `out/skipped_groups.csv` with the business owner.
    Fix data in Entra (for example a missing last name), then re-run steps 1 and 2.
 4. `python scripts/python/validate.py --offline` must show `"balanced": true`.

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "python"))
 
 from common import CONFIG_DIR, SAMPLE_DIR, load_json, read_csv  # noqa: E402
-from transform import exclusion_reason, okta_group_name, transform  # noqa: E402
+from transform import exclusion_reason, lab_email, okta_group_name, transform  # noqa: E402
 from rollback import plan as rollback_plan  # noqa: E402
 from report import build as build_report  # noqa: E402
 
@@ -76,6 +76,10 @@ class TransformTests(unittest.TestCase):
         users, groups = rollback_plan(log)
         self.assertEqual([u["id"] for u in users], ["u1"])
         self.assertEqual([g["id"] for g in groups], ["g1"])
+
+    def test_lab_email_plus_address(self):
+        self.assertEqual(lab_email("dana.whitfield@corp.example", "me@gmail.com"), "me+dana.whitfield@gmail.com")
+        self.assertEqual(lab_email("dana.whitfield@corp.example", ""), "dana.whitfield@corp.example")
 
     def test_exclusion_rule_guest_by_upn(self):
         self.assertIsNotNone(exclusion_reason({"userPrincipalName": "x#EXT#@t.example", "userType": "Member", "accountEnabled": "true"}, self.rules))

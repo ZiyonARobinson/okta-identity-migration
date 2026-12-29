@@ -164,7 +164,7 @@ python scripts/python/transform.py
 python scripts/python/import_okta.py          # practice run, changes nothing
 python scripts/python/validate.py --offline
 python scripts/python/report.py               # writes out/migration_report.md
-python -m unittest discover -s tests -v       # 12 tests
+python -m unittest discover -s tests -v       # 13 tests
 ```
 
 Needs Python 3.9 or newer. Nothing else to install.
@@ -178,6 +178,11 @@ Needs Python 3.9 or newer. Nothing else to install.
 
 The free Okta org allows **10 active users**. Staged users don't count, so the lab stages everyone and turns on a
 small pilot: `lifecycle.py cutover --department IT --max 5 --apply`.
+
+A free Okta org also only accepts user emails on the same domain as the person who signed up. Run the transform with
+`--lab-mailbox you@yourdomain.com` and every user gets a plus-address like `you+dana.whitfield@yourdomain.com`.
+Their Okta login stays their real UPN. I found this one the hard way: the first live import created every group and
+rejected all 21 users, and the error log pointed straight at the cause.
 
 ---
 
