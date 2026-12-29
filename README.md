@@ -132,6 +132,8 @@ not inherited. The company newsletter group stays in Microsoft 365 because it's 
 
 Full sample output: [`docs/sample-report.md`](docs/sample-report.md)
 
+![Client report generated from the sample data](docs/screenshots/13-client-report.png)
+
 ---
 
 ## Built for MSP work

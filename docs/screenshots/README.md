@@ -16,4 +16,6 @@ Evidence from the live lab run. Blur the Okta org URL, tenant ID and any token b
 | `10-okta-verify-enroll.png` | A test user enrolling Okta Verify |
 | `11-oidc-sso.png` | Successful SSO to the test OIDC app |
 | `12-leaver-system-log.png` | Okta System Log showing session clear + deactivate for a leaver |
-| `13-client-report.png` | `migration_report.md` opened, showing the summary and held-back accounts |
+| `13-client-report.png` | Client report: summary and every held-back account with its reason |
+| `13b-client-report-groups.png` | Client report: groups not migrated and the new Okta groups |
+| `13c-client-report-signoff.png` | Client report: go-live sign-off checklist |
