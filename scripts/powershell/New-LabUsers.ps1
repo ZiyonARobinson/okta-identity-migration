@@ -1,0 +1,84 @@
+<#
+.SYNOPSIS
+    Seed a LAB Entra ID tenant with the fake Bluebonnet users, groups and memberships.
+
+.DESCRIPTION
+    Reads sample-data\*.csv, swaps the fake domain for your lab tenant's domain and creates:
+      - the member users (random passwords, never shown, nobody will sign in as them)
+      - the security groups and memberships
+      - manager links
+    Guests are skipped (inviting a guest sends a real email).
+    Only run this against a lab tenant you own. It refuses anything that isn't *.onmicrosoft.com.
+
+.EXAMPLE
+    Install-Module Microsoft.Graph.Users, Microsoft.Graph.Groups -Scope CurrentUser
+    .\scripts\powershell\New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com -WhatIf
+    .\scripts\powershell\New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com
+#>
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [Parameter(Mandatory)][string]$TenantDomain,
+    [string]$SampleDir = (Join-Path $PSScriptRoot '..\..\sample-data')
+)
+
+$ErrorActionPreference = 'Stop'
+if ($TenantDomain -notlike '*.onmicrosoft.com') {
+    throw 'Lab safety check: use your lab tenant''s *.onmicrosoft.com domain.'
+}
+$fake = 'bluebonnetlogistics.example'
+function Convert-Upn([string]$upn) { if ($upn) { $upn -replace [regex]::Escape($fake), $TenantDomain } }
+
+Connect-MgGraph -Scopes 'User.ReadWrite.All', 'Group.ReadWrite.All' -NoWelcome
+
+$users = Import-Csv (Join-Path $SampleDir 'entra_users.csv') | Where-Object { $_.userType -eq 'Member' }
+foreach ($u in $users) {
+    $upn = Convert-Upn $u.userPrincipalName
+    if (Get-MgUser -Filter "userPrincipalName eq '$upn'" -ErrorAction SilentlyContinue) { Write-Host "exists  $upn"; continue }
+    $params = @{
+        AccountEnabled    = ($u.accountEnabled -eq 'true')
+        DisplayName       = $u.displayName
+        UserPrincipalName = $upn
+        MailNickname      = ($upn.Split('@')[0] -replace '[^a-zA-Z0-9\.\-_]', '')
+        PasswordProfile   = @{ Password = ([guid]::NewGuid().ToString() + 'Aa1!'); ForceChangePasswordNextSignIn = $true }
+        UsageLocation     = 'US'
+    }
+    foreach ($pair in @(@('GivenName','givenName'), @('Surname','surname'), @('JobTitle','jobTitle'),
+                        @('Department','department'), @('EmployeeId','employeeId'),
+                        @('MobilePhone','mobilePhone'), @('OfficeLocation','officeLocation'))) {
+        if ($u.($pair[1])) { $params[$pair[0]] = $u.($pair[1]) }
+    }
+    if ($PSCmdlet.ShouldProcess($upn, 'Create lab user')) { New-MgUser @params | Out-Null; Write-Host "created $upn" }
+}
+
+if (-not $WhatIfPreference) {
+    foreach ($u in $users | Where-Object managerUpn) {
+        $user = Get-MgUser -UserId (Convert-Upn $u.userPrincipalName)
+        $mgr  = Get-MgUser -UserId (Convert-Upn $u.managerUpn)
+        Set-MgUserManagerByRef -UserId $user.Id -BodyParameter @{ '@odata.id' = "https://graph.microsoft.com/v1.0/users/$($mgr.Id)" }
+    }
+}
+
+$groups = Import-Csv (Join-Path $SampleDir 'entra_groups.csv') | Where-Object { $_.securityEnabled -eq 'true' }
+$groupIds = @{}
+foreach ($g in $groups) {
+    $existing = Get-MgGroup -Filter "displayName eq '$($g.displayName)'" -ErrorAction SilentlyContinue
+    if ($existing) { $groupIds[$g.displayName] = $existing.Id; continue }
+    if ($PSCmdlet.ShouldProcess($g.displayName, 'Create security group')) {
+        $new = New-MgGroup -DisplayName $g.displayName -Description $g.description -SecurityEnabled `
+               -MailEnabled:$false -MailNickname ($g.displayName -replace '[^a-zA-Z0-9]', '')
+        $groupIds[$g.displayName] = $new.Id
+        Write-Host "created group $($g.displayName)"
+    }
+}
+
+foreach ($m in Import-Csv (Join-Path $SampleDir 'entra_group_members.csv')) {
+    if (-not $groupIds[$m.groupDisplayName]) { continue }
+    $upn = Convert-Upn $m.userPrincipalName
+    if ($PSCmdlet.ShouldProcess("$upn -> $($m.groupDisplayName)", 'Add member')) {
+        $uid = (Get-MgUser -UserId $upn).Id
+        try { New-MgGroupMember -GroupId $groupIds[$m.groupDisplayName] -DirectoryObjectId $uid }
+        catch { if ($_ -notmatch 'already exist') { throw } }
+    }
+}
+Write-Host 'Lab tenant seeded.'
+Disconnect-MgGraph | Out-Null

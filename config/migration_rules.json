@@ -1,0 +1,21 @@
+{
+  "login_domain_rewrite": {
+    "_comment": "Optional. Set both values to move users to a new login domain, for example after an acquisition. Leave empty to keep the UPN as the Okta login.",
+    "from": "",
+    "to": ""
+  },
+  "exclude": {
+    "disabled_accounts": true,
+    "guest_accounts": true,
+    "upn_prefixes": ["breakglass", "svc-", "admin-"]
+  },
+  "email_fallback_to_upn": true,
+  "required_attributes": ["login", "email", "firstName", "lastName"],
+  "groups": {
+    "security_groups_only": true,
+    "skip": ["SG-Entra-Global-Admins"],
+    "rename_prefix_from": "SG-",
+    "rename_prefix_to": "OKTA-"
+  },
+  "activate_on_import": false
+}

@@ -1,0 +1,12 @@
+id,displayName,description,securityEnabled,mailEnabled
+10000000-0000-0000-0000-000000000001,SG-All-Staff,Everyone employed by Bluebonnet,true,false
+10000000-0000-0000-0000-000000000002,SG-Operations,Operations department,true,false
+10000000-0000-0000-0000-000000000003,SG-Dispatch,Dispatch department,true,false
+10000000-0000-0000-0000-000000000004,SG-Finance,Finance department,true,false
+10000000-0000-0000-0000-000000000005,SG-HR,Human Resources,true,false
+10000000-0000-0000-0000-000000000006,SG-IT,IT department,true,false
+10000000-0000-0000-0000-000000000007,SG-Sales,Sales department,true,false
+10000000-0000-0000-0000-000000000008,SG-People-Managers,Anyone with direct reports,true,false
+10000000-0000-0000-0000-000000000009,SG-VPN-Users,Allowed to use the VPN,true,false
+10000000-0000-0000-0000-000000000010,SG-Entra-Global-Admins,"Privileged role holders (not migrated, reviewed by hand)",true,false
+10000000-0000-0000-0000-000000000011,Bluebonnet Newsletter,Microsoft 365 group for the company newsletter,false,true

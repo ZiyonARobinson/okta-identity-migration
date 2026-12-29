@@ -1,0 +1,18 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Dry run on sample data
+        run: |
+          python scripts/python/export_entra.py --sample
+          python scripts/python/transform.py
+          python scripts/python/import_okta.py
+          python scripts/python/validate.py --offline

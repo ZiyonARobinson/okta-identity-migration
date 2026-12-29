@@ -1,0 +1,13 @@
+{
+  "_comment": "Okta profile attribute -> Entra ID (Microsoft Graph) attribute. Edit to change the mapping.",
+  "login": "userPrincipalName",
+  "email": "mail",
+  "firstName": "givenName",
+  "lastName": "surname",
+  "displayName": "displayName",
+  "title": "jobTitle",
+  "department": "department",
+  "employeeNumber": "employeeId",
+  "mobilePhone": "mobilePhone",
+  "manager": "managerUpn"
+}
