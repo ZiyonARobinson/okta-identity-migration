@@ -13,17 +13,18 @@
 
 .EXAMPLE
     Install-Module Microsoft.Graph.Users, Microsoft.Graph.Groups -Scope CurrentUser
-    .\scripts\powershell\Export-EntraUsers.ps1 -OutDir .\out
+    .\scripts\powershell\Export-EntraUsers.ps1 -TenantId <tenant-id> -OutDir .\out
 #>
 [CmdletBinding()]
 param(
+    [Parameter(Mandatory)][string]$TenantId,
     [string]$OutDir = (Join-Path $PSScriptRoot '..\..\out')
 )
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 
-Connect-MgGraph -Scopes 'User.Read.All', 'Group.Read.All', 'GroupMember.Read.All' -NoWelcome
+Connect-MgGraph -TenantId $TenantId -Scopes 'User.Read.All', 'Group.Read.All', 'GroupMember.Read.All' -NoWelcome
 
 $props = 'id', 'userPrincipalName', 'mail', 'givenName', 'surname', 'displayName', 'jobTitle',
          'department', 'employeeId', 'mobilePhone', 'officeLocation', 'accountEnabled', 'userType'

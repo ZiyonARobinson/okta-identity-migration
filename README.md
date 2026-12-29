@@ -171,7 +171,7 @@ Needs Python 3.9 or newer. Nothing else to install.
 
 ## Run it for real
 
-1. Load the fake users into a lab Entra tenant: `scripts/powershell/New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com`
+1. Load the fake users into a lab Entra tenant: `scripts/powershell/New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com -TenantId <your tenant ID>`
 2. Copy `.env.example` to `.env` and fill in your Entra app registration and Okta org details.
 3. Build the Okta security policies first: [`docs/policies.md`](docs/policies.md)
 4. Follow the runbook: [`docs/runbook.md`](docs/runbook.md)

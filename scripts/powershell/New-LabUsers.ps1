@@ -12,12 +12,18 @@
 
 .EXAMPLE
     Install-Module Microsoft.Graph.Users, Microsoft.Graph.Groups -Scope CurrentUser
-    .\scripts\powershell\New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com -WhatIf
-    .\scripts\powershell\New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com
+    .\scripts\powershell\New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com -TenantId <tenant-id> -WhatIf
+    .\scripts\powershell\New-LabUsers.ps1 -TenantDomain yourlab.onmicrosoft.com -TenantId <tenant-id>
+
+.NOTES
+    -TenantId matters when you sign in with a personal Microsoft account (outlook.com, hotmail.com).
+    Without it, Graph signs you in to Microsoft's consumer directory instead of your lab tenant,
+    and every create fails with 405 MethodNotAllowed. Find it in Entra admin center > Overview > Tenant ID.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][string]$TenantDomain,
+    [Parameter(Mandatory)][string]$TenantId,
     [string]$SampleDir = (Join-Path $PSScriptRoot '..\..\sample-data')
 )
 
@@ -28,7 +34,13 @@ if ($TenantDomain -notlike '*.onmicrosoft.com') {
 $fake = 'bluebonnetlogistics.example'
 function Convert-Upn([string]$upn) { if ($upn) { $upn -replace [regex]::Escape($fake), $TenantDomain } }
 
-Connect-MgGraph -Scopes 'User.ReadWrite.All', 'Group.ReadWrite.All' -NoWelcome
+Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+Connect-MgGraph -TenantId $TenantId -Scopes 'User.ReadWrite.All', 'Group.ReadWrite.All' -NoWelcome
+$ctx = Get-MgContext
+if (-not $ctx -or $ctx.TenantId -ne $TenantId) {
+    throw "Signed in to tenant '$($ctx.TenantId)', not your lab tenant '$TenantId'. Sign in with your lab admin account."
+}
+Write-Host "Signed in as $($ctx.Account) to tenant $($ctx.TenantId)"
 
 $users = Import-Csv (Join-Path $SampleDir 'entra_users.csv') | Where-Object { $_.userType -eq 'Member' }
 foreach ($u in $users) {
@@ -47,14 +59,22 @@ foreach ($u in $users) {
                         @('MobilePhone','mobilePhone'), @('OfficeLocation','officeLocation'))) {
         if ($u.($pair[1])) { $params[$pair[0]] = $u.($pair[1]) }
     }
-    if ($PSCmdlet.ShouldProcess($upn, 'Create lab user')) { New-MgUser @params | Out-Null; Write-Host "created $upn" }
+    if ($PSCmdlet.ShouldProcess($upn, 'Create lab user')) {
+        try {
+            New-MgUser @params -ErrorAction Stop | Out-Null
+            Write-Host "created $upn"
+        } catch {
+            throw "Could not create $upn. Nothing else was attempted. Graph said: $($_.Exception.Message)"
+        }
+    }
 }
 
 if (-not $WhatIfPreference) {
     foreach ($u in $users | Where-Object managerUpn) {
-        $user = Get-MgUser -UserId (Convert-Upn $u.userPrincipalName)
-        $mgr  = Get-MgUser -UserId (Convert-Upn $u.managerUpn)
-        Set-MgUserManagerByRef -UserId $user.Id -BodyParameter @{ '@odata.id' = "https://graph.microsoft.com/v1.0/users/$($mgr.Id)" }
+        $user = Get-MgUser -UserId (Convert-Upn $u.userPrincipalName) -ErrorAction SilentlyContinue
+        $mgr  = Get-MgUser -UserId (Convert-Upn $u.managerUpn) -ErrorAction SilentlyContinue
+        if (-not $user -or -not $mgr) { Write-Warning "skipped manager link for $($u.userPrincipalName)"; continue }
+        Set-MgUserManagerByRef -UserId $user.Id -BodyParameter @{ '@odata.id' = "https://graph.microsoft.com/v1.0/users/$($mgr.Id)" } -ErrorAction Stop
     }
 }
 
@@ -65,7 +85,7 @@ foreach ($g in $groups) {
     if ($existing) { $groupIds[$g.displayName] = $existing.Id; continue }
     if ($PSCmdlet.ShouldProcess($g.displayName, 'Create security group')) {
         $new = New-MgGroup -DisplayName $g.displayName -Description $g.description -SecurityEnabled `
-               -MailEnabled:$false -MailNickname ($g.displayName -replace '[^a-zA-Z0-9]', '')
+               -MailEnabled:$false -MailNickname ($g.displayName -replace '[^a-zA-Z0-9]', '') -ErrorAction Stop
         $groupIds[$g.displayName] = $new.Id
         Write-Host "created group $($g.displayName)"
     }
@@ -75,8 +95,9 @@ foreach ($m in Import-Csv (Join-Path $SampleDir 'entra_group_members.csv')) {
     if (-not $groupIds[$m.groupDisplayName]) { continue }
     $upn = Convert-Upn $m.userPrincipalName
     if ($PSCmdlet.ShouldProcess("$upn -> $($m.groupDisplayName)", 'Add member')) {
-        $uid = (Get-MgUser -UserId $upn).Id
-        try { New-MgGroupMember -GroupId $groupIds[$m.groupDisplayName] -DirectoryObjectId $uid }
+        $member = Get-MgUser -UserId $upn -ErrorAction SilentlyContinue
+        if (-not $member) { Write-Warning "skipped $upn (user not found)"; continue }
+        try { New-MgGroupMember -GroupId $groupIds[$m.groupDisplayName] -DirectoryObjectId $member.Id -ErrorAction Stop }
         catch { if ($_ -notmatch 'already exist') { throw } }
     }
 }
