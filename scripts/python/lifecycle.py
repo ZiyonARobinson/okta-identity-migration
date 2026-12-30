@@ -6,6 +6,8 @@ All commands are dry runs unless you add --apply.
     python scripts/python/lifecycle.py cutover --apply
     # Pilot: only one department, capped (the free Okta org allows 10 active users)
     python scripts/python/lifecycle.py cutover --department IT --max 5 --apply
+    # Quiet pilot: activate without the email (the activation link stays in Okta)
+    python scripts/python/lifecycle.py cutover --department IT --max 5 --no-email --apply
 
     # Joiner: create and activate one new hire, add department + all-staff groups
     python scripts/python/lifecycle.py joiner --login ava.patel@example.com --first Ava \
@@ -58,14 +60,16 @@ def cmd_cutover(args, okta: OktaClient | None) -> None:
         planned = [p for p in planned if p.get("department", "").lower() == args.department.lower()]
     if args.max:
         planned = planned[: args.max]
+    send = not args.no_email
+    how = "and send activation email" if send else "without email (activation link stays in Okta)"
     for p in planned:
         if not okta:
-            log.info("[dry-run] would activate %s and send activation email", p["login"])
+            log.info("[dry-run] would activate %s %s", p["login"], how)
             continue
         user = okta.get_user(p["login"])
         if user and user.get("status") == "STAGED":
-            okta.lifecycle(user["id"], "activate", send_email=True)
-            log.info("activated %s", p["login"])
+            okta.lifecycle(user["id"], "activate", send_email=send)
+            log.info("activated %s %s", p["login"], how)
         audit("cutover-activate", p["login"], (user or {}).get("status", "missing"), True)
 
 
@@ -135,6 +139,7 @@ def main() -> None:
     c = sub.add_parser("cutover")
     c.add_argument("--department", help="only activate this department (pilot)")
     c.add_argument("--max", type=int, help="activate at most N users (free Okta orgs cap active users)")
+    c.add_argument("--no-email", action="store_true", help="activate without sending the activation email (lab or quiet pilot)")
     c.add_argument("--apply", action="store_true")
 
     j = sub.add_parser("joiner")
