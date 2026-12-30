@@ -85,8 +85,13 @@ def cmd_joiner(args, okta: OktaClient | None) -> None:
         audit("joiner", args.login, ";".join(groups), False)
         return
     gids = [g["id"] for g in (okta.find_group(n) for n in groups) if g]
-    user = okta.create_user({k: v for k, v in profile.items() if v}, gids, activate=True)
-    log.info("created %s (%s) in %d groups", args.login, user.get("status"), len(gids))
+    if args.no_email:
+        # Create staged, then activate without the welcome email
+        user = okta.create_user({k: v for k, v in profile.items() if v}, gids, activate=False)
+        okta.lifecycle(user["id"], "activate", send_email=False)
+    else:
+        user = okta.create_user({k: v for k, v in profile.items() if v}, gids, activate=True)
+    log.info("created %s in %d groups%s", args.login, len(gids), " (no email)" if args.no_email else "")
     audit("joiner", args.login, ";".join(groups), True)
 
 
@@ -149,6 +154,7 @@ def main() -> None:
     j.add_argument("--last", required=True)
     j.add_argument("--department", required=True)
     j.add_argument("--title")
+    j.add_argument("--no-email", action="store_true", help="activate without the welcome email")
     j.add_argument("--apply", action="store_true")
 
     m = sub.add_parser("mover")
