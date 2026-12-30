@@ -136,6 +136,27 @@ Full sample output: [`docs/sample-report.md`](docs/sample-report.md)
 
 ---
 
+## Live lab run (December 2026)
+
+I ran the whole pipeline against a real Entra ID lab tenant and a real Okta Integrator org.
+
+| Step | Result |
+|---|---|
+| Export from Entra ID | 32 users, 13 groups, 66 memberships |
+| Transform | 21 users and 11 groups ready, 11 users held back (break-glass, service, guest, disabled, missing data) |
+| Dry run, then import | 87 actions, 0 errors. Everyone landed **staged** |
+| Validate | Counts balance (32 = 21 + 11) and 147 attribute checks, 0 failed |
+| Policies | Okta Verify required, SMS off, MFA at every sign-in, 12 hour sessions |
+| Pilot cutover | 3 IT users switched on first, no emails sent |
+| Joiner, mover, leaver | New hire created with groups, a department move swapped groups, a leaver signed out and deactivated |
+
+What the live run taught me that sample data didn't:
+- The first import rejected all 21 users. The log showed a free Okta org only accepts emails on the sign-up domain, so I added `--lab-mailbox` to the transform instead of editing data by hand.
+- Two accounts for the same person came through because one had no email. In a real project that goes to the manager before go-live.
+- The stale-account check needs sign-in data, which needs an Entra ID P1 license, so a plain lab can't hold those accounts back.
+
+---
+
 ## Built for MSP work
 
 - **One settings file per client.** Every script takes `--env-file .env.clientA`, so the same tool runs against
